@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EM Energy Flow Simulator</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--font-sans:system-ui,-apple-system,sans-serif;--radius-md:8px;--radius-lg:12px;--border-tertiary:rgba(0,0,0,0.1);--border-secondary:rgba(0,0,0,0.2);--bg-primary:#ffffff;--bg-secondary:#f5f4f0;--text-primary:#2c2c2a;--text-secondary:#5f5e5a;--text-tertiary:#888780;--bg-info:#E6F1FB;--text-info:#0C447C}
+@media(prefers-color-scheme:dark){:root{--border-tertiary:rgba(255,255,255,0.08);--border-secondary:rgba(255,255,255,0.18);--bg-primary:#242422;--bg-secondary:#1e1e1c;--text-primary:#e8e6dc;--text-secondary:#9c9a92;--text-tertiary:#5f5e5a;--bg-info:#0C447C;--text-info:#85B7EB}}
+body{font-family:var(--font-sans);background:#f5f4f0;color:var(--text-primary);min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:2rem 1rem}
+@media(prefers-color-scheme:dark){body{background:#1a1a18}}
+.card{background:var(--bg-primary);border-radius:var(--radius-lg);border:0.5px solid var(--border-tertiary);padding:1.5rem;width:100%;max-width:860px}
+.top-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.top-bar h1{font-size:15px;font-weight:500;color:var(--text-primary);flex:1;margin:0}
+.mode-tabs{display:flex;gap:6px}
+.tab-btn{font-size:12px;padding:4px 12px;border-radius:var(--radius-md);border:0.5px solid var(--border-secondary);background:none;color:var(--text-secondary);cursor:pointer;font-family:var(--font-sans);transition:all .15s}
+.tab-btn.active{background:var(--bg-info);color:var(--text-info);border-color:transparent;font-weight:500}
+.controls-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ctrl-group{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary)}
+.ctrl-group input[type=range]{width:80px;cursor:pointer}
+.ctrl-group .val{font-weight:500;color:var(--text-primary);min-width:30px}
+.panels{display:flex;flex-direction:column;gap:10px}
+.wave-panel{border-radius:var(--radius-lg);overflow:hidden;border:0.5px solid var(--border-tertiary)}
+.panel-hdr{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:0.5px solid var(--border-tertiary)}
+.p-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;box-shadow:0 0 6px 2px var(--dot-glow)}
+.p-title{font-size:12px;font-weight:500;color:var(--text-primary)}
+.p-sub{font-size:11px;color:var(--text-secondary);margin-left:auto}
+canvas.wc{display:block;width:100%;height:160px}
+.info-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.info-card{background:var(--bg-secondary);border-radius:var(--radius-md);padding:10px 12px}
+.ic-label{font-size:11px;color:var(--text-secondary);margin-bottom:2px}
+.ic-val{font-size:20px;font-weight:500;color:var(--text-primary)}
+.ic-sub{font-size:10px;color:var(--text-tertiary);margin-top:1px}
+.stage-row{display:flex;align-items:center;margin-top:10px}
+.stage-box{flex:1;text-align:center;padding:7px 4px;border-radius:var(--radius-md);font-size:11px;font-weight:500;border:0.5px solid transparent;line-height:1.4}
+.stage-arrow{font-size:14px;color:var(--text-tertiary);padding:0 4px;flex-shrink:0}
+.stage-E{background:#E6F1FB;color:#0C447C;border-color:#B5D4F4}
+.stage-B{background:#EEEDFE;color:#3C3489;border-color:#CECBF6}
+.stage-S{background:#FAEEDA;color:#633806;border-color:#FAC775}
+.stage-TL{background:#EAF3DE;color:#27500A;border-color:#C0DD97}
+@media(prefers-color-scheme:dark){
+  .stage-E{background:#0C447C;color:#B5D4F4;border-color:#185FA5}
+  .stage-B{background:#3C3489;color:#CECBF6;border-color:#534AB7}
+  .stage-S{background:#633806;color:#FAC775;border-color:#854F0B}
+  .stage-TL{background:#27500A;color:#C0DD97;border-color:#3B6D11}
+}
+.footer-note{margin-top:10px;font-size:11px;color:var(--text-tertiary);border-top:0.5px solid var(--border-tertiary);padding-top:8px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar">
+    <h1>Electromagnetic energy flow simulator</h1>
+    <div class="mode-tabs">
+      <button class="tab-btn active" data-mode="fields" onclick="setMode('fields')">E &amp; B fields</button>
+      <button class="tab-btn" data-mode="poynting" onclick="setMode('poynting')">Poynting flow</button>
+      <button class="tab-btn" data-mode="txline" onclick="setMode('txline')">Transmission line</button>
+    </div>
+  </div>
+  <div class="controls-row">
+    <div class="ctrl-group"><label>Frequency</label><input type="range" id="freq" min="0.5" max="3" step="0.1" value="1"><span class="val" id="freq-v">1.0</span><span style="font-size:11px">×f₀</span></div>
+    <div class="ctrl-group"><label>Amplitude</label><input type="range" id="amp" min="0.3" max="1" step="0.05" value="0.7"><span class="val" id="amp-v">0.70</span></div>
+    <div class="ctrl-group"><label>Load</label><input type="range" id="load" min="0.1" max="1" step="0.05" value="0.5"><span class="val" id="load-v">0.50</span></div>
+    <div class="ctrl-group"><label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="pause"> Pause</label></div>
+  </div>
+  <div class="panels" id="panels"></div>
+  <div class="info-cards">
+    <div class="info-card"><div class="ic-label">E-field peak</div><div class="ic-val" id="e-peak">—</div><div class="ic-sub">V/m (normalised)</div></div>
+    <div class="info-card"><div class="ic-label">B-field peak</div><div class="ic-val" id="b-peak">—</div><div class="ic-sub">T (normalised)</div></div>
+    <div class="info-card"><div class="ic-label">Power delivered</div><div class="ic-val" id="pwr">—</div><div class="ic-sub">% of source</div></div>
+  </div>
+  <div class="stage-row">
+    <div class="stage-box stage-E">Electric<br>field (E)</div><div class="stage-arrow">→</div>
+    <div class="stage-box stage-B">Magnetic<br>field (B)</div><div class="stage-arrow">→</div>
+    <div class="stage-box stage-S">EM wave<br>(S = E×B/μ₀)</div><div class="stage-arrow">→</div>
+    <div class="stage-box stage-TL">Transmission<br>line / load</div>
+  </div>
+  <div class="footer-note"><strong>E</strong> = electric field &nbsp;|&nbsp; <strong>B</strong> = magnetic field &nbsp;|&nbsp; <strong>S = E × B / μ₀</strong> = Poynting vector &nbsp;|&nbsp; Each wave is isolated in its own panel with glow rendering.</div>
+</div>
+
+<script>
+const dark = matchMedia('(prefers-color-scheme:dark)').matches;
+
+const C = {
+  E:   { line:'#378ADD', glow:'rgba(55,138,221,',  bg: dark?'#0c1a2e':'#eaf3fd', dot:'#378ADD', glowDot:'rgba(55,138,221,0.7)' },
+  B:   { line:'#7F77DD', glow:'rgba(127,119,221,', bg: dark?'#110e2e':'#efeefd', dot:'#7F77DD', glowDot:'rgba(127,119,221,0.7)' },
+  S:   { line:'#EF9F27', glow:'rgba(239,159,39,',  bg: dark?'#2a1a00':'#fdf3e0', dot:'#EF9F27', glowDot:'rgba(239,159,39,0.7)'  },
+  Vw:  { line:'#378ADD', glow:'rgba(55,138,221,',  bg: dark?'#0c1a2e':'#eaf3fd', dot:'#378ADD', glowDot:'rgba(55,138,221,0.7)' },
+  Iw:  { line:'#7F77DD', glow:'rgba(127,119,221,', bg: dark?'#110e2e':'#efeefd', dot:'#7F77DD', glowDot:'rgba(127,119,221,0.7)' },
+  Pf:  { line:'#378ADD', glow:'rgba(55,138,221,',  bg: dark?'#0c1a2e':'#eaf3fd', dot:'#378ADD', glowDot:'rgba(55,138,221,0.7)' },
+  Sf:  { line:'#EF9F27', glow:'rgba(239,159,39,',  bg: dark?'#2a1a00':'#fdf3e0', dot:'#EF9F27', glowDot:'rgba(239,159,39,0.7)'  },
+  axis:    dark ? 'rgba(255,255,255,0.3)'  : 'rgba(0,0,0,0.3)',
+  grid:    dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
+  label:   dark ? '#9c9a92' : '#5F5E5A',
+  zeroline:dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)',
+  particle:dark ? '#FCDE5A' : '#BA7517',
+  partGlow:'rgba(252,222,90,',
+};
+
+let mode='fields', t=0, freq=1, amp=0.7, load=0.5, paused=false;
+let canvases={}, ctxs={}, Ws={}, particles=[];
+let raf;
+const PH = 160;
+const PAD = {l:48, r:18, t:18, b:32};
+
+const MODES = {
+  fields:[
+    {id:'E',  title:'Electric field (E)',              sub:'Transverse — x-direction',           clr:'E',  yLbl:'E (V/m)'},
+    {id:'B',  title:'Magnetic field (B)',              sub:'Transverse — y-direction, 90° lag',  clr:'B',  yLbl:'B (T)'},
+    {id:'S',  title:'Poynting vector (S)',             sub:'Energy flux = E × B / μ₀',           clr:'S',  yLbl:'S (W/m²)'},
+  ],
+  poynting:[
+    {id:'Pf', title:'E-field envelope',               sub:'Spatial amplitude distribution',     clr:'Pf', yLbl:'|E|'},
+    {id:'Sf', title:'Instantaneous S (energy flux)',  sub:'Poynting flow with particles',        clr:'Sf', yLbl:'S (W/m²)'},
+  ],
+  txline:[
+    {id:'Vw', title:'Voltage wave (V)',               sub:'Forward + reflected superposition',  clr:'Vw', yLbl:'V (normalised)'},
+    {id:'Iw', title:'Current wave (I)',               sub:'90° offset — between conductors',    clr:'Iw', yLbl:'I (normalised)'},
+  ],
+};
+
+function buildPanels() {
+  const wrap = document.getElementById('panels');
+  wrap.innerHTML = ''; canvases = {}; ctxs = {}; Ws = {};
+  MODES[mode].forEach(p => {
+    const clr = C[p.clr];
+    const div = document.createElement('div');
+    div.className = 'wave-panel';
+    div.style.background = clr.bg;
+    div.innerHTML = `
+      <div class="panel-hdr">
+        <span class="p-dot" style="background:${clr.dot};--dot-glow:${clr.glowDot}"></span>
+        <span class="p-title">${p.title}</span>
+        <span class="p-sub">${p.sub}</span>
+      </div>`;
+    const cv = document.createElement('canvas');
+    cv.className = 'wc';
+    cv.dataset.id = p.id;
+    cv.dataset.ylbl = p.yLbl;
+    div.appendChild(cv);
+    wrap.appendChild(div);
+    canvases[p.id] = cv;
+  });
+  requestAnimationFrame(() => {
+    Object.keys(canvases).forEach(id => {
+      const cv = canvases[id], dpr = devicePixelRatio || 1;
+      const r = cv.getBoundingClientRect();
+      Ws[id] = r.width;
+      cv.width = r.width * dpr; cv.height = PH * dpr;
+      const c = cv.getContext('2d'); c.scale(dpr, dpr); ctxs[id] = c;
+    });
+    initParticles();
+  });
+}
+
+function axes(ctx, w, h, yLbl) {
+  const aw = w - PAD.l - PAD.r, ah = h - PAD.t - PAD.b;
+  const cy = PAD.t + ah / 2;
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 0.5;
+  for (let i = 1; i < 4; i++) { const y = PAD.t + i * ah / 4; ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); }
+  for (let i = 1; i <= 6; i++) { const x = PAD.l + i * aw / 6; ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, h - PAD.b); ctx.stroke(); }
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(PAD.l, PAD.t); ctx.lineTo(PAD.l, h - PAD.b); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(PAD.l, h - PAD.b); ctx.lineTo(w - PAD.r, h - PAD.b); ctx.stroke();
+  ctx.strokeStyle = C.zeroline; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(PAD.l, cy); ctx.lineTo(w - PAD.r, cy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = C.label; ctx.font = '9px system-ui,sans-serif';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  [1, 0.5, 0, -0.5, -1].forEach(v => {
+    const py = cy - v * (ah / 2);
+    ctx.fillText(v === 0 ? '0' : (v > 0 ? '+' + v.toFixed(1) : v.toFixed(1)), PAD.l - 4, py);
+    ctx.strokeStyle = C.axis; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD.l - 3, py); ctx.lineTo(PAD.l, py); ctx.stroke();
+  });
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('0',       PAD.l,            h - PAD.b + 4);
+  ctx.fillText('λ/2',     PAD.l + aw / 2,   h - PAD.b + 4);
+  ctx.fillText('λ',       PAD.l + aw,        h - PAD.b + 4);
+  ctx.fillText('→ z',     PAD.l + aw - 4,   h - PAD.b + 14);
+  ctx.save(); ctx.translate(11, PAD.t + ah / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = 'middle'; ctx.fillText(yLbl, 0, 0); ctx.restore();
+  return { aw, ah, cy };
+}
+
+function glowLine(ctx, w, h, pts, clrObj, lw, aMax) {
+  const aw = w - PAD.l - PAD.r, ah = h - PAD.t - PAD.b, cy = PAD.t + ah / 2;
+  [
+    { a: aMax * 0.15, lw: lw + 10 },
+    { a: aMax * 0.3,  lw: lw + 5  },
+    { a: aMax * 0.6,  lw: lw + 2  },
+    { a: 1,           lw: lw      },
+  ].forEach(pass => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = clrObj.glow + pass.a + ')';
+    ctx.lineWidth = pass.lw;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    pts.forEach(([px, py], i) => {
+      const sx = PAD.l + px * aw, sy = cy - py * (ah / 2);
+      i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+    });
+    ctx.stroke(); ctx.restore();
+  });
+}
+
+function shadeArea(ctx, w, h, pts, clrObj) {
+  const aw = w - PAD.l - PAD.r, ah = h - PAD.t - PAD.b, cy = PAD.t + ah / 2;
+  ctx.save(); ctx.beginPath();
+  ctx.moveTo(PAD.l, cy);
+  pts.forEach(([px, py]) => ctx.lineTo(PAD.l + px * aw, cy - py * (ah / 2)));
+  ctx.lineTo(PAD.l + aw, cy); ctx.closePath();
+  ctx.fillStyle = clrObj.glow + '0.12)'; ctx.fill(); ctx.restore();
+}
+
+function pts(N, fn) { const a = []; for (let i = 0; i <= N; i++) a.push([i / N, fn(i / N)]); return a; }
+
+function drawPanel(id, fn) {
+  const ctx = ctxs[id], w = Ws[id];
+  if (!ctx || !w) return;
+  const p = MODES[mode].find(m => m.id === id);
+  const clrObj = C[p ? p.clr : 'E'];
+  const yLbl = canvases[id]?.dataset?.ylbl || '';
+  ctx.clearRect(0, 0, w, PH);
+  ctx.fillStyle = clrObj.bg; ctx.fillRect(0, 0, w, PH);
+  const info = axes(ctx, w, PH, yLbl);
+  fn(ctx, w, PH, clrObj, info.aw, info.ah, info.cy);
+}
+
+function loop() {
+  if (paused) return;
+  const k = 2 * Math.PI, om = 2 * Math.PI * freq;
+
+  if (mode === 'fields') {
+    drawPanel('E', (ctx, w, h, clr) => {
+      const p = pts(300, x => amp * Math.sin(k * x - om * t));
+      shadeArea(ctx, w, h, p, clr); glowLine(ctx, w, h, p, clr, 2.5, 0.9);
+    });
+    drawPanel('B', (ctx, w, h, clr) => {
+      const p = pts(300, x => amp * 0.75 * Math.cos(k * x - om * t));
+      shadeArea(ctx, w, h, p, clr); glowLine(ctx, w, h, p, clr, 2.5, 0.9);
+    });
+    drawPanel('S', (ctx, w, h, clr) => {
+      const p = pts(300, x => {
+        const e = amp * Math.sin(k * x - om * t);
+        const b = amp * 0.75 * Math.cos(k * x - om * t);
+        return e * b;
+      });
+      shadeArea(ctx, w, h, p, clr); glowLine(ctx, w, h, p, clr, 2.5, 0.9);
+    });
+  }
+
+  else if (mode === 'poynting') {
+    drawPanel('Pf', (ctx, w, h, clr) => {
+      const envP = pts(300, x =>  amp * Math.abs(Math.sin(k * x - om * t)));
+      const envN = pts(300, x => -amp * Math.abs(Math.sin(k * x - om * t)));
+      const wave = pts(300, x =>  amp * Math.sin(k * x - om * t));
+      shadeArea(ctx, w, h, envP, clr); shadeArea(ctx, w, h, envN, clr);
+      glowLine(ctx, w, h, envP, clr, 1.5, 0.6);
+      glowLine(ctx, w, h, envN, clr, 1.5, 0.6);
+      ctx.save(); ctx.setLineDash([5, 4]);
+      glowLine(ctx, w, h, wave, clr, 1.5, 0.4);
+      ctx.restore();
+    });
+    drawPanel('Sf', (ctx, w, h, clr, aw, ah, cy) => {
+      const p = pts(300, x => {
+        const e = amp * Math.sin(k * x - om * t);
+        const b = amp * 0.75 * Math.cos(k * x - om * t);
+        return e * b;
+      });
+      shadeArea(ctx, w, h, p, clr); glowLine(ctx, w, h, p, clr, 2.5, 0.9);
+      const ww = Ws['Sf'] || 300;
+      particles.forEach(pp => {
+        const nx = pp.x / ww;
+        const e = amp * Math.sin(k * nx - om * t);
+        const b = amp * 0.75 * Math.cos(k * nx - om * t);
+        const s = e * b;
+        const r = 2.5 + Math.abs(s) * 4;
+        const py2 = cy + Math.sin(om * t + nx * 10) * 10;
+        const sx = PAD.l + nx * aw;
+        const grd = ctx.createRadialGradient(sx, py2, 0, sx, py2, r * 2.5);
+        grd.addColorStop(0, C.partGlow + '0.95)');
+        grd.addColorStop(0.4, C.partGlow + '0.5)');
+        grd.addColorStop(1, C.partGlow + '0)');
+        ctx.beginPath(); ctx.arc(sx, py2, r * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = grd; ctx.globalAlpha = Math.max(0.2, Math.abs(s)); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, py2, r, 0, Math.PI * 2);
+        ctx.fillStyle = C.particle; ctx.globalAlpha = Math.max(0.3, Math.abs(s) * 0.9); ctx.fill();
+        ctx.globalAlpha = 1;
+        pp.x += pp.vx * (0.5 + amp) * freq;
+        if (pp.x > ww) pp.x = 0;
+      });
+    });
+  }
+
+  else if (mode === 'txline') {
+    const ref = 1 - load, kk = 2 * Math.PI / 0.7;
+    drawPanel('Vw', (ctx, w, h, clr) => {
+      const total = pts(300, x => {
+        const fwd = amp * Math.sin(kk * x - om * t);
+        const rev = ref * amp * Math.sin(-kk * x - om * t + Math.PI);
+        return fwd + rev;
+      });
+      shadeArea(ctx, w, h, total, clr); glowLine(ctx, w, h, total, clr, 2.5, 0.9);
+      if (ref > 0.05) {
+        const fwdP = pts(300, x => amp * Math.sin(kk * x - om * t));
+        const refP = pts(300, x => ref * amp * Math.sin(-kk * x - om * t + Math.PI));
+        ctx.save(); ctx.globalAlpha = 0.5; ctx.setLineDash([5, 3]);
+        glowLine(ctx, w, h, fwdP, clr, 1, 0.5); ctx.restore();
+        ctx.save(); ctx.globalAlpha = 0.4; ctx.setLineDash([3, 3]);
+        glowLine(ctx, w, h, refP, C.S, 1, 0.4); ctx.restore();
+        ctx.fillStyle = C.label; ctx.font = '9px system-ui,sans-serif';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('── total  ╌ fwd  ╌ reflected', PAD.l + 4, PAD.t + 3);
+      }
+    });
+    drawPanel('Iw', (ctx, w, h, clr) => {
+      const total = pts(300, x => {
+        const fwd = amp * Math.sin(kk * x - om * t - Math.PI / 2);
+        const rev = -ref * amp * Math.sin(-kk * x - om * t + Math.PI / 2);
+        return fwd + rev;
+      });
+      shadeArea(ctx, w, h, total, clr); glowLine(ctx, w, h, total, clr, 2.5, 0.9);
+      if (ref > 0.05) {
+        const fwdP = pts(300, x => amp * Math.sin(kk * x - om * t - Math.PI / 2));
+        const refP = pts(300, x => -ref * amp * Math.sin(-kk * x - om * t + Math.PI / 2));
+        ctx.save(); ctx.globalAlpha = 0.5; ctx.setLineDash([5, 3]);
+        glowLine(ctx, w, h, fwdP, clr, 1, 0.5); ctx.restore();
+        ctx.save(); ctx.globalAlpha = 0.4; ctx.setLineDash([3, 3]);
+        glowLine(ctx, w, h, refP, C.S, 1, 0.4); ctx.restore();
+      }
+    });
+  }
+
+  document.getElementById('e-peak').textContent = amp.toFixed(2);
+  document.getElementById('b-peak').textContent = (amp * 0.75).toFixed(2);
+  document.getElementById('pwr').textContent = Math.round(load * amp * amp * 100) + '%';
+  t += 0.012 * freq;
+  raf = requestAnimationFrame(loop);
+}
+
+function initParticles() {
+  particles = [];
+  const ww = Ws['Sf'] || 300;
+  if (mode === 'poynting') {
+    for (let i = 0; i < 28; i++)
+      particles.push({ x: Math.random() * ww, vx: 1 + Math.random(), phase: Math.random() * Math.PI * 2 });
+  }
+}
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  cancelAnimationFrame(raf);
+  buildPanels();
+  setTimeout(() => { if (!paused) loop(); }, 120);
+}
+
+document.getElementById('freq').oninput = e => { freq = +e.target.value; document.getElementById('freq-v').textContent = freq.toFixed(1); };
+document.getElementById('amp').oninput  = e => { amp  = +e.target.value; document.getElementById('amp-v').textContent  = amp.toFixed(2); };
+document.getElementById('load').oninput = e => { load = +e.target.value; document.getElementById('load-v').textContent = load.toFixed(2); };
+document.getElementById('pause').onchange = e => { paused = e.target.checked; if (!paused) loop(); };
+
+buildPanels();
+setTimeout(() => loop(), 140);
+
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(raf);
+  Object.keys(canvases).forEach(id => {
+    const cv = canvases[id], dpr = devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    Ws[id] = r.width;
+    cv.width = r.width * dpr; cv.height = PH * dpr;
+    const c = cv.getContext('2d'); c.scale(dpr, dpr); ctxs[id] = c;
+  });
+  if (!paused) loop();
+});
+</script>
+</body>
+</html>
